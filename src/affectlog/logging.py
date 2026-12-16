@@ -2,21 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from typing import Any
 
-try:
-    import orjson
 
-    def _dumps(obj: Any) -> str:
-        return orjson.dumps(obj).decode()
-
-except ImportError:
-    import json
-
-    def _dumps(obj: Any) -> str:
-        return json.dumps(obj)
+def _dumps(obj: Any) -> str:
+    # Compact separators and unescaped UTF-8 are part of the log format.
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
 
 
 class JSONFormatter(logging.Formatter):

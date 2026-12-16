@@ -114,6 +114,12 @@ jobs:
           # Supply-chain provenance + SBOM for downstream verification.
           provenance: true
           sbom: true
+          # The stages that install unpinned OS and Python packages are always
+          # rebuilt on the current base image: a cached layer would otherwise keep
+          # serving package versions whose security fixes are already available.
+          # Only the frontend's lockfile-driven `build` stage uses the cache.
+          pull: true
+          no-cache-filters: builder,runtime
           # Reuse the GitHub Actions build cache to keep CI fast.
           cache-from: type=gha
           cache-to: type=gha,mode=max

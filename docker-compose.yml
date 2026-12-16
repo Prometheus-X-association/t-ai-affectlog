@@ -92,7 +92,16 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      # Standard library only: the runtime image does not ship curl.
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import http.client, sys
+          conn = http.client.HTTPConnection("localhost", 8000, timeout=8)
+          conn.request("GET", "/healthz")
+          sys.exit(conn.getresponse().status != 200)
       interval: 30s
       timeout: 10s
       retries: 3

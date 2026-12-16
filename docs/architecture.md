@@ -62,7 +62,7 @@ The reference self-hosted deployment is defined in
 |---|---|---|---|---|---|
 | `postgres` | `postgres:16-alpine` | `5432` | 5432 | `pg_isready` | volume `postgres_data` |
 | `redis` | `redis:7-alpine` | — | 6379 | `redis-cli ping` | volume `redis_data` |
-| `api` | build `Dockerfile` | `8000` | 8000 | `curl /healthz` | bind mounts `./data`, `./runs`, `./configs` |
+| `api` | build `Dockerfile` | `8000` | 8000 | `GET /healthz` | bind mounts `./data`, `./runs`, `./configs` |
 | `worker` | build `Dockerfile.worker` | — | — | — (Celery) | bind mounts `./data`, `./runs`, `./configs` |
 | `frontend` | build `Dockerfile.frontend` | `3000` → 80 | 80 | — | — |
 | `mailpit` | `axllent/mailpit` | `8025` (UI), `1025` (SMTP) | — | — | — (dev email sink) |
