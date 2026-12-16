@@ -167,6 +167,9 @@ make docker-bootstrap                        # seed RBAC + create admin in the c
 Services: **frontend** → http://localhost:3000 · **API** → http://localhost:8000
 (`/healthz`, `/openapi.json`) · **Mailpit** (dev email) → http://localhost:8025.
 
+Docker's build cache can keep outdated OS packages. To pick up security updates, run
+`docker compose build --pull --no-cache` before `docker compose up -d`.
+
 ---
 
 ## Troubleshooting

@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+- JSON logs are serialised with the Python standard library; the log format is unchanged.
+
+### Removed
+- `orjson` dependency.
+
+### Security
+- API and worker images are built in two stages. Compilers, git, curl and Python packaging tools
+  are no longer part of the runtime images. The Compose health check uses Python instead of curl.
+- All images apply the security updates of their base distribution, and image publication no longer
+  reuses cached layers for OS and Python packages.
+
 ## [0.1.0] - 2024-12-20
 
 ### Added
