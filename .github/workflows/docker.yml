@@ -62,8 +62,22 @@ jobs:
         # GHCR requires lowercase names; ${VAR,,} lowercases the owner/repo.
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}-${{ matrix.name }}" >> "$GITHUB_ENV"
 
+      # Docker Hub is not contacted directly by default: its rate limiting of the
+      # hosted runners' shared account (HTTP 429) blocked image publication.
+      # mirror.gcr.io is Google's public pull-through cache of Docker Hub.
+      #   • BuildKit itself is pinned by digest, so the mirror cannot substitute
+      #     different content. The digest is upstream moby/buildkit:v0.35.2; when
+      #     updating it, confirm that Docker Hub reports the same digest.
+      #   • Dockerfile base images and the SBOM scanner are resolved through the
+      #     mirror first, with Docker Hub as BuildKit's built-in fallback.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@c47758b77c9736f4b2ef4073d4d51994fabfe349 # v3.7.1
+        with:
+          driver-opts: |
+            image=mirror.gcr.io/moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
 
       - name: Authenticate to GitHub Container Registry
         uses: docker/login-action@9780b0c442fbb1117ed29e0efdff1e18412f7567 # v3.3.0
@@ -88,6 +102,7 @@ jobs:
             org.opencontainers.image.vendor=AffectLog / Prometheus-X
 
       - name: Build and push image
+        id: push
         uses: docker/build-push-action@48aba3b46d1b1fec4febb7c5d0c644b249a11355 # v6.10.0
         with:
           context: ${{ matrix.context }}
@@ -102,3 +117,37 @@ jobs:
           # Reuse the GitHub Actions build cache to keep CI fast.
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Read the image back from GHCR rather than trusting the build output:
+      # every tag must resolve to the pushed digest, and the image must be
+      # labelled with the commit that this run was started from.
+      - name: Verify published image
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          ref="$IMAGE@$DIGEST"
+          while IFS= read -r tag; do
+            [ -n "$tag" ] || continue
+            resolved="$(docker buildx imagetools inspect "$tag" --format '{{.Manifest.Digest}}')"
+            echo "$tag $resolved" | tee -a evidence/tags.txt
+            [ "$resolved" = "$DIGEST" ] || { echo "::error::$tag does not resolve to $DIGEST"; exit 1; }
+          done <<< "$TAGS"
+          docker buildx imagetools inspect "$ref" --raw > evidence/index.json
+          docker buildx imagetools inspect "$ref" --format '{{json .Image}}' > evidence/image.json
+          docker buildx imagetools inspect "$ref" --format '{{json .Provenance}}' > evidence/provenance.json
+          docker buildx imagetools inspect "$ref" --format '{{json .SBOM}}' > evidence/sbom.json
+          revision="$(jq -r '(.["linux/amd64"] // .).config.Labels["org.opencontainers.image.revision"]' evidence/image.json)"
+          [ "$revision" = "$GITHUB_SHA" ] || { echo "::error::unexpected source revision $revision"; exit 1; }
+          jq -e '(.["linux/amd64"] // .).SPDX.packages | length > 0' evidence/sbom.json > /dev/null
+          echo "Published $ref from $revision"
+
+      - name: Upload publication evidence
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: image-evidence-${{ matrix.name }}
+          path: evidence
+          retention-days: 30
+          if-no-files-found: error
